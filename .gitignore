@@ -1,0 +1,29 @@
+# Environment
+.env
+config/config.php
+
+# SQLite database
+data/
+*.sqlite
+*.db
+
+# Uploads
+public/uploads/
+
+# PHP deps (si Composer utilisé un jour)
+vendor/
+
+# Node (non utilisé, mais au cas où)
+node_modules/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/settings.json
+.idea/
+
+# Logs
+logs/
+*.log

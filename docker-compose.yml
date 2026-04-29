@@ -1,0 +1,17 @@
+services:
+  app:
+    build: .
+    ports:
+      - "80:80"
+    volumes:
+      - ./data:/app/data              # SQLite database (persistent)
+      - ./public/uploads:/app/public/uploads  # Audio files (persistent)
+      - ./.env:/app/.env:ro           # Environment config
+    environment:
+      - APP_ENV=production
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost/login"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
