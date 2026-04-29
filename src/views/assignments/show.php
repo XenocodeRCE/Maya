@@ -89,7 +89,18 @@ $badges = [
                                         <span class="badge badge-<?= $bc ?>"><?= htmlspecialchars($bl) ?></span>
                                     </td>
                                     <td class="text-sm">
-                                        <?= $c['global_grade'] !== null ? htmlspecialchars((string)$c['global_grade']) . ' / ' . $assignment['global_max_points'] : '—' ?>
+                                        <?php
+                                        $competencyLabels = ['not_acquired' => 'Non acquis', 'in_progress' => 'En cours', 'acquired' => 'Acquis', 'exceeds' => 'Dépassé'];
+                                        if ($assignment['global_evaluation_mode'] === 'competency'):
+                                            echo $c['global_competency_level']
+                                                ? htmlspecialchars($competencyLabels[$c['global_competency_level']] ?? $c['global_competency_level'])
+                                                : '—';
+                                        elseif ($c['global_grade'] !== null):
+                                            echo htmlspecialchars((string)$c['global_grade']) . ' / ' . $assignment['global_max_points'];
+                                        else:
+                                            echo '—';
+                                        endif;
+                                        ?>
                                     </td>
                                     <td>
                                         <?php if ($c['student_comment'] && !$c['teacher_read_comment']): ?>

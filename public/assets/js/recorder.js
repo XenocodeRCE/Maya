@@ -62,6 +62,8 @@
         document.querySelectorAll('.delete-segment-btn').forEach(btn => {
             btn.addEventListener('click', deleteSegment);
         });
+
+        initAnalyzeBtn();
     }
 
     // -------------------------------------------------------------------------
@@ -77,6 +79,10 @@
     }
 
     async function startRecording() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            showError('L\'accès au microphone nécessite une connexion sécurisée (HTTPS ou localhost). Veuillez accéder à l\'application via http://localhost et non via une IP ou un hostname personnalisé.');
+            return;
+        }
         try {
             const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
             audioChunks  = [];
@@ -167,9 +173,9 @@
                 if (xhr.status === 200) {
                     const data = JSON.parse(xhr.responseText);
                     showProgress(100, 'Envoyé !');
-                    setStatus('Correction audio envoyée. Traitement IA en cours…', 'success');
+                    setStatus('Audio enregistré. Cliquez sur « Analyser avec l\'IA » pour lancer l\'analyse.', 'success');
                     addSegmentRow(data);
-                    pollProgress();
+                    showAnalyzeBtn();
                 } else {
                     let msg = 'Erreur envoi';
                     try { msg = JSON.parse(xhr.responseText).error || msg; } catch (_) {}
@@ -192,6 +198,46 @@
     }
 
     // -------------------------------------------------------------------------
+    // Analyze button
+    // -------------------------------------------------------------------------
+
+    function showAnalyzeBtn() {
+        const section = document.getElementById('analyze-section');
+        if (section) section.style.display = '';
+    }
+
+    function initAnalyzeBtn() {
+        const btn = document.getElementById('analyze-btn');
+        if (!btn) return;
+        btn.addEventListener('click', async () => {
+            btn.disabled = true;
+            btn.textContent = '⏳ Lancement…';
+            const statusEl = document.getElementById('analyze-status');
+            try {
+                const resp = await fetch('/api/corrections/' + CORRECTION_ID + '/analyze', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                    body: '_csrf=' + encodeURIComponent(CSRF_TOKEN),
+                });
+                const data = await resp.json();
+                if (resp.ok && data.ok) {
+                    btn.textContent = '⏳ Analyse en cours…';
+                    if (statusEl) statusEl.textContent = '';
+                    pollProgress();
+                } else {
+                    btn.disabled = false;
+                    btn.textContent = '🤖 Analyser avec l\'IA';
+                    if (statusEl) statusEl.textContent = 'Erreur : ' + (data.error || 'inconnue');
+                }
+            } catch (e) {
+                btn.disabled = false;
+                btn.textContent = '🤖 Analyser avec l\'IA';
+                if (statusEl) statusEl.textContent = 'Erreur réseau.';
+            }
+        });
+    }
+
+    // -------------------------------------------------------------------------
     // SSE progress
     // -------------------------------------------------------------------------
 
@@ -200,16 +246,22 @@
 
         es.addEventListener('message', e => {
             const data = JSON.parse(e.data);
+            const analyzeBtn = document.getElementById('analyze-btn');
+            const analyzeStatus = document.getElementById('analyze-status');
 
             if (data.status === 'completed') {
                 setStatus('✅ Transcription et analyse IA terminées. Rechargez pour voir les résultats.', 'success');
+                if (analyzeBtn) analyzeBtn.textContent = '✅ Terminé — rechargez la page';
                 showReloadBanner();
                 es.close();
             } else if (data.status === 'failed') {
                 setStatus('⚠ L\'analyse IA a échoué : ' + (data.error || 'erreur inconnue'), 'error');
+                if (analyzeBtn) { analyzeBtn.disabled = false; analyzeBtn.textContent = '🤖 Réessayer'; }
+                if (analyzeStatus) analyzeStatus.textContent = data.error || 'Erreur inconnue';
                 es.close();
             } else if (data.status === 'running') {
                 setStatus(`⏳ Analyse IA en cours (${data.progress || 0}%)…`, 'loading');
+                if (analyzeBtn) analyzeBtn.textContent = `⏳ En cours (${data.progress || 0}%)…`;
             }
         });
 

@@ -71,31 +71,40 @@ $bodyClass = 'app-page';
                 <?php endif; ?>
             </div>
 
-            <!-- Add student -->
+            <!-- Add students -->
             <div class="card-footer" style="flex-direction:column;align-items:stretch;gap:0.75rem">
-                <!-- New student -->
-                <form method="POST" action="/groups/<?= htmlspecialchars($group['id']) ?>/students" class="flex gap-2">
+
+                <!-- Bulk import (textarea) -->
+                <form method="POST" action="/groups/<?= htmlspecialchars($group['id']) ?>/students/bulk">
                     <input type="hidden" name="_csrf" value="<?= htmlspecialchars(\Maya\Auth::csrfToken()) ?>">
-                    <input type="hidden" name="mode" value="new">
-                    <input type="text" name="display_name" placeholder="Nom du nouvel élève"
-                           required maxlength="100" style="flex:1;padding:.4rem .6rem;border:1px solid var(--border);border-radius:6px;font-size:.875rem">
-                    <button type="submit" class="btn btn-primary btn-sm">Ajouter</button>
+                    <label style="font-size:.8rem;font-weight:600;color:var(--text-muted);display:block;margin-bottom:.3rem">
+                        Ajouter des élèves (un nom par ligne)
+                    </label>
+                    <textarea name="names" rows="4" maxlength="10000"
+                              placeholder="DUPONT Marie&#10;MARTIN Jules&#10;BERNARD Léa"
+                              style="width:100%;padding:.4rem .6rem;border:1px solid var(--border);border-radius:6px;font-size:.875rem;font-family:inherit;resize:vertical"></textarea>
+                    <button type="submit" class="btn btn-primary btn-sm" style="margin-top:.4rem;width:100%">
+                        + Ajouter les élèves
+                    </button>
                 </form>
 
                 <?php if (!empty($availableStudents)): ?>
-                    <!-- Existing student -->
-                    <form method="POST" action="/groups/<?= htmlspecialchars($group['id']) ?>/students" class="flex gap-2">
-                        <input type="hidden" name="_csrf" value="<?= htmlspecialchars(\Maya\Auth::csrfToken()) ?>">
-                        <input type="hidden" name="mode" value="existing">
-                        <select name="student_id" style="flex:1;padding:.4rem .6rem;border:1px solid var(--border);border-radius:6px;font-size:.875rem">
-                            <?php foreach ($availableStudents as $av): ?>
-                                <option value="<?= htmlspecialchars($av['id']) ?>">
-                                    <?= htmlspecialchars($av['display_name']) ?>
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
-                        <button type="submit" class="btn btn-secondary btn-sm">Rattacher</button>
-                    </form>
+                    <!-- Rattacher un élève déjà existant -->
+                    <details style="font-size:.875rem">
+                        <summary style="cursor:pointer;color:var(--text-muted)">Rattacher un élève existant</summary>
+                        <form method="POST" action="/groups/<?= htmlspecialchars($group['id']) ?>/students" class="flex gap-2" style="margin-top:.5rem">
+                            <input type="hidden" name="_csrf" value="<?= htmlspecialchars(\Maya\Auth::csrfToken()) ?>">
+                            <input type="hidden" name="mode" value="existing">
+                            <select name="student_id" style="flex:1;padding:.4rem .6rem;border:1px solid var(--border);border-radius:6px;font-size:.875rem">
+                                <?php foreach ($availableStudents as $av): ?>
+                                    <option value="<?= htmlspecialchars($av['id']) ?>">
+                                        <?= htmlspecialchars($av['display_name']) ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                            <button type="submit" class="btn btn-secondary btn-sm">Rattacher</button>
+                        </form>
+                    </details>
                 <?php endif; ?>
             </div>
         </div>

@@ -158,12 +158,20 @@ class StudentPageController
             );
         }
 
-        // React emoji (optional)
         $reaction = $_POST['reaction'] ?? null;
         if ($reaction && in_array($reaction, ['understood', 'confused', 'noted'], true)) {
             $db->execute(
                 'UPDATE listen_events SET reaction = ? WHERE correction_id = ?',
                 [$reaction, $correctionId]
+            );
+        }
+
+        // Track full listen
+        $listenedFull = ($_POST['listened_full'] ?? '') === '1';
+        if ($listenedFull) {
+            $db->execute(
+                'UPDATE listen_events SET listened_full = 1, listened_full_at = ? WHERE correction_id = ? AND listened_full = 0',
+                [$now, $correctionId]
             );
         }
 

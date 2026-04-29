@@ -37,6 +37,11 @@ class Router
         $this->add('POST', $pattern, $handler);
     }
 
+    public function delete(string $pattern, mixed $handler): void
+    {
+        $this->add('DELETE', $pattern, $handler);
+    }
+
     /** Register a route that matches any HTTP method. */
     public function any(string $pattern, mixed $handler): void
     {

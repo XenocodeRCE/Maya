@@ -78,11 +78,32 @@ class Database
         return $this->query($sql, $params)->rowCount();
     }
 
-    /** Execute an INSERT and return the last insert ID. */
-    public function insert(string $sql, array $params = []): string
+    /**
+     * Insert a row into a table.
+     * Can be called in two ways:
+     *   insert('table_name', ['col' => 'val', ...])   — builds SQL automatically
+     *   insert('INSERT INTO ...', [values...])         — raw SQL (legacy)
+     * Returns the last insert ID (or the 'id' value if provided).
+     */
+    public function insert(string $tableOrSql, array $data = []): string
     {
+        // Detect table-name mode: no spaces and not starting with INSERT/REPLACE/etc.
+        if (!str_contains($tableOrSql, ' ')) {
+            $table   = $tableOrSql;
+            $columns = array_keys($data);
+            $placeholders = implode(', ', array_fill(0, count($columns), '?'));
+            $colList = implode(', ', array_map(fn($c) => "`$c`", $columns));
+            $sql    = "INSERT INTO `$table` ($colList) VALUES ($placeholders)";
+            $params = array_values($data);
+        } else {
+            $sql    = $tableOrSql;
+            $params = $data;
+        }
+
         $this->query($sql, $params);
-        return $this->pdo->lastInsertId();
+
+        // Return the explicit 'id' if given (CUID strings don't show via lastInsertId)
+        return $data['id'] ?? $this->pdo->lastInsertId();
     }
 
     /** Begin a transaction. */

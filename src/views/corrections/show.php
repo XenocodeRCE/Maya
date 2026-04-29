@@ -2,7 +2,7 @@
 // Vars available: $correction, $criteria, $segments, $timeline, $markers, $flash
 $correctionId = $correction['id'];
 $accessCode   = $correction['access_code'];
-$studentUrl   = APP_URL . '/s/' . $accessCode;
+$studentUrl   = '/s/' . $accessCode;
 $badges = [
     'draft'      => ['gray',   'Brouillon'],
     'recording'  => ['yellow', 'Enregistrement'],
@@ -35,8 +35,16 @@ $badges = [
                     <button type="submit" class="btn btn-primary" id="publish-btn">Publier</button>
                 </form>
             <?php else: ?>
-                <a href="<?= htmlspecialchars($studentUrl) ?>" target="_blank"
-                   class="btn btn-secondary btn-sm">Voir page élève ↗</a>
+                <div class="flex gap-2">
+                    <a href="<?= htmlspecialchars($studentUrl) ?>" target="_blank"
+                       class="btn btn-secondary btn-sm">Voir page élève ↗</a>
+                    <form method="POST" action="/corrections/<?= htmlspecialchars($correctionId) ?>/publish">
+                        <input type="hidden" name="_csrf" value="<?= htmlspecialchars(\Maya\Auth::csrfToken()) ?>">
+                        <input type="hidden" name="global_grade"   id="pub_global_grade">
+                        <input type="hidden" name="global_comment" id="pub_global_comment">
+                        <button type="submit" class="btn btn-primary btn-sm" id="publish-btn">Mettre à jour</button>
+                    </form>
+                </div>
             <?php endif; ?>
         </div>
     </div>
@@ -48,6 +56,25 @@ $badges = [
                 · <a href="/qr/<?= htmlspecialchars($correctionId) ?>" target="_blank">Voir le QR code</a>
                 · <a href="<?= htmlspecialchars($studentUrl) ?>" target="_blank">Page élève</a>
             <?php endif; ?>
+        </div>
+    <?php endif; ?>
+
+    <?php if ($correction['status'] === 'published' && !empty($listenEvent)): ?>
+        <div class="alert" style="background:#f0fdf4;border:1px solid #bbf7d0;color:#166534;margin-bottom:1rem;display:flex;gap:1rem;align-items:center;flex-wrap:wrap">
+            <?php if ($listenEvent['listened_full']): ?>
+                <span>✅ L'élève a écouté la correction en entier</span>
+                <span class="text-xs" style="opacity:.7"><?= htmlspecialchars(substr($listenEvent['listened_full_at'] ?? '', 0, 10)) ?></span>
+            <?php elseif ($listenEvent['listen_count'] > 0): ?>
+                <span>👂 L'élève a commencé à écouter (<?= (int)$listenEvent['listen_count'] ?> fois)</span>
+            <?php endif; ?>
+            <?php if ($listenEvent['reaction']): ?>
+                <?php $reactions = ['understood' => '✅ A compris', 'confused' => '😕 Confus', 'noted' => '📝 Noté']; ?>
+                <span>· Réaction : <?= htmlspecialchars($reactions[$listenEvent['reaction']] ?? $listenEvent['reaction']) ?></span>
+            <?php endif; ?>
+        </div>
+    <?php elseif ($correction['status'] === 'published'): ?>
+        <div class="alert" style="background:#fefce8;border:1px solid #fde68a;color:#854d0e;margin-bottom:1rem">
+            👁 L'élève n'a pas encore écouté la correction.
         </div>
     <?php endif; ?>
 
@@ -95,29 +122,41 @@ $badges = [
             <div class="card" style="margin-top:1.25rem" id="ai-card">
                 <div class="card-header">
                     <span class="card-title">🤖 Analyse IA</span>
-                    <?php if ($correction['analysis_status'] === 'completed'): ?>
+                    <?php if ($correction['transcription'] && $correction['analysis_status'] === 'completed'): ?>
                         <span class="badge badge-green">Terminée</span>
-                    <?php elseif ($correction['analysis_status'] === 'processing'): ?>
+                    <?php elseif ($correction['analysis_status'] === 'processing' && !$correction['transcription']): ?>
                         <span class="badge badge-yellow">En cours…</span>
                     <?php endif; ?>
                 </div>
                 <div class="card-body">
                     <?php if ($correction['transcription']): ?>
-                        <h4 style="font-size:.875rem;font-weight:600;margin-bottom:.5rem">Transcription</h4>
-                        <p class="text-sm" style="white-space:pre-wrap;max-height:120px;overflow-y:auto;background:#f9fafb;padding:.75rem;border-radius:6px">
-                            <?= htmlspecialchars($correction['transcription']) ?>
-                        </p>
+                        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:.5rem">
+                            <h4 style="font-size:.875rem;font-weight:600;margin:0">Transcription</h4>
+                            <button class="btn btn-secondary btn-sm" id="save-transcription-btn" style="font-size:.75rem;padding:.2rem .6rem">Sauvegarder</button>
+                        </div>
+                        <textarea id="transcription-input" class="text-sm"
+                            style="width:100%;min-height:90px;padding:.75rem;border:1px solid var(--border);border-radius:6px;font-family:inherit;resize:vertical;background:#f9fafb"
+                        ><?= htmlspecialchars($correction['transcription']) ?></textarea>
+                        <p class="text-xs text-muted" id="transcription-save-status" style="margin-top:.25rem"></p>
                     <?php endif; ?>
                     <?php if ($correction['ai_suggested_comment']): ?>
-                        <h4 style="font-size:.875rem;font-weight:600;margin-top:1rem;margin-bottom:.5rem">Synthèse IA</h4>
-                        <div class="text-sm" style="white-space:pre-wrap;background:#f0fdf4;padding:.75rem;border-radius:6px;border:1px solid #bbf7d0">
-                            <?= htmlspecialchars($correction['ai_suggested_comment']) ?>
+                        <div style="display:flex;align-items:center;justify-content:space-between;margin-top:1rem;margin-bottom:.5rem">
+                            <h4 style="font-size:.875rem;font-weight:600;margin:0">Synthèse IA</h4>
+                            <button class="btn btn-secondary btn-sm" id="save-synthesis-btn" style="font-size:.75rem;padding:.2rem .6rem">Sauvegarder</button>
                         </div>
+                        <textarea id="synthesis-input" class="text-sm"
+                            style="width:100%;min-height:90px;padding:.75rem;border:1px solid var(--border);border-radius:6px;font-family:inherit;resize:vertical;background:#f0fdf4"
+                        ><?= htmlspecialchars($correction['ai_suggested_comment']) ?></textarea>
+                        <p class="text-xs text-muted" id="synthesis-save-status" style="margin-top:.25rem"></p>
                     <?php endif; ?>
                     <?php if (!$correction['transcription'] && $correction['analysis_status'] !== 'processing'): ?>
-                        <p class="text-muted text-sm">
-                            L'analyse IA sera lancée automatiquement après l'envoi de l'enregistrement.
-                        </p>
+                        <div id="analyze-section" style="margin-top:.5rem">
+                            <p class="text-muted text-sm" style="margin-bottom:.75rem">
+                                Enregistrez un audio puis lancez l'analyse quand vous êtes prêt.
+                            </p>
+                            <button class="btn btn-primary" id="analyze-btn">🤖 Analyser avec l'IA</button>
+                            <p class="text-muted text-xs" style="margin-top:.4rem" id="analyze-status"></p>
+                        </div>
                     <?php endif; ?>
                 </div>
             </div>
@@ -133,6 +172,20 @@ $badges = [
                     <div class="text-xs text-muted" style="margin-top:.3rem">
                         <?= htmlspecialchars(substr($correction['student_commented_at'] ?? '', 0, 10)) ?>
                     </div>
+                    <?php if ($correction['teacher_reply']): ?>
+                        <div style="margin-top:.75rem;padding-top:.75rem;border-top:1px solid #bfdbfe">
+                            <strong>Votre réponse :</strong><br>
+                            <?= htmlspecialchars($correction['teacher_reply']) ?>
+                        </div>
+                    <?php endif; ?>
+                    <form method="POST" action="/corrections/<?= htmlspecialchars($correctionId) ?>/reply" style="margin-top:.75rem">
+                        <input type="hidden" name="_csrf" value="<?= htmlspecialchars(\Maya\Auth::csrfToken()) ?>">
+                        <textarea name="teacher_reply" rows="2" maxlength="1000"
+                                  placeholder="Répondre à l'élève…"
+                                  style="width:100%;padding:.4rem .6rem;border:1px solid var(--border);border-radius:6px;font-size:.875rem;font-family:inherit;resize:vertical"
+                        ><?= htmlspecialchars($correction['teacher_reply'] ?? '') ?></textarea>
+                        <button type="submit" class="btn btn-primary btn-sm" style="margin-top:.4rem">Envoyer la réponse</button>
+                    </form>
                 </div>
             <?php endif; ?>
 
@@ -152,7 +205,9 @@ $badges = [
                             </label>
                             <?php if ($correction['criteria_evaluation_mode'] === 'competency'): ?>
                                 <select name="criterion_grade[<?= htmlspecialchars($c['id']) ?>]"
-                                        class="criterion-input" style="width:100%;padding:.35rem .5rem;border:1px solid var(--border);border-radius:6px;font-size:.875rem">
+                                        class="criterion-input"
+                                        data-criterion-id="<?= htmlspecialchars($c['id']) ?>"
+                                        style="width:100%;padding:.35rem .5rem;border:1px solid var(--border);border-radius:6px;font-size:.875rem">
                                     <option value="">— non évalué —</option>
                                     <?php foreach (['not_acquired'=>'Non acquis','in_progress'=>'En cours','acquired'=>'Acquis','exceeds'=>'Dépassé'] as $v => $l): ?>
                                         <option value="<?= $v ?>" <?= ($c['competency_level'] ?? '') === $v ? 'selected' : '' ?>><?= $l ?></option>
@@ -162,6 +217,7 @@ $badges = [
                                 <div style="display:flex;align-items:center;gap:.4rem">
                                     <input type="number" name="criterion_grade[<?= htmlspecialchars($c['id']) ?>]"
                                            class="criterion-input"
+                                           data-criterion-id="<?= htmlspecialchars($c['id']) ?>"
                                            min="0" max="<?= (int)$c['max_points'] ?>" step="0.5"
                                            value="<?= $c['grade'] !== null ? htmlspecialchars((string)$c['grade']) : '' ?>"
                                            style="width:70px;padding:.35rem .5rem;border:1px solid var(--border);border-radius:6px;font-size:.875rem">
@@ -237,10 +293,66 @@ const CSRF_TOKEN    = <?= json_encode(\Maya\Auth::csrfToken()) ?>;
 <script>
 // Wire up publish button to grab grade/comment from the form
 document.getElementById('publish-btn')?.addEventListener('click', function(e) {
+    const form = this.closest('form');
+
     const grade   = document.getElementById('global_grade_input')?.value ?? '';
     const comment = document.getElementById('global_comment_input')?.value ?? '';
     document.getElementById('pub_global_grade').value   = grade;
     document.getElementById('pub_global_comment').value = comment;
+
+    // Inject criterion grades as hidden fields
+    form.querySelectorAll('[name^="criterion_grade_hidden_"]').forEach(el => el.remove());
+    document.querySelectorAll('.criterion-input').forEach(input => {
+        const hidden = document.createElement('input');
+        hidden.type  = 'hidden';
+        hidden.name  = input.name;
+        hidden.setAttribute('name', 'criterion_grade_hidden_' + input.dataset.criterionId);
+        hidden.name  = 'criterion_grade[' + input.dataset.criterionId + ']';
+        hidden.value = input.value;
+        form.appendChild(hidden);
+    });
+});
+
+// Save transcription / synthesis
+async function saveField(fieldName, value, btnEl, statusEl) {
+    btnEl.disabled = true;
+    btnEl.textContent = 'Sauvegarde…';
+    const body = new URLSearchParams({
+        _csrf: CSRF_TOKEN,
+        [fieldName]: value,
+    });
+    try {
+        const resp = await fetch('/api/corrections/' + CORRECTION_ID + '/transcription', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: body.toString(),
+        });
+        if (resp.ok) {
+            statusEl.textContent = '✓ Sauvegardé';
+            setTimeout(() => { statusEl.textContent = ''; }, 2000);
+        } else {
+            statusEl.textContent = 'Erreur lors de la sauvegarde.';
+        }
+    } catch {
+        statusEl.textContent = 'Erreur réseau.';
+    } finally {
+        btnEl.disabled = false;
+        btnEl.textContent = 'Sauvegarder';
+    }
+}
+
+document.getElementById('save-transcription-btn')?.addEventListener('click', function() {
+    saveField('transcription',
+        document.getElementById('transcription-input').value,
+        this,
+        document.getElementById('transcription-save-status'));
+});
+
+document.getElementById('save-synthesis-btn')?.addEventListener('click', function() {
+    saveField('synthesis',
+        document.getElementById('synthesis-input').value,
+        this,
+        document.getElementById('synthesis-save-status'));
 });
 </script>
 

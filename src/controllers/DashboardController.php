@@ -83,9 +83,17 @@ class DashboardController
         $chartMaxPts   = [];
         $criteriaNames = [];
 
+        $competencyScale = ['not_acquired' => 0, 'in_progress' => 1, 'acquired' => 2, 'exceeds' => 3];
+
         foreach ($progressions as $c) {
             $chartLabels[] = htmlspecialchars(mb_substr($c['assignment_title'], 0, 20));
-            $chartGrades[] = $c['global_grade'] !== null ? (float)$c['global_grade'] : null;
+            if ($c['global_evaluation_mode'] === 'competency') {
+                $chartGrades[] = $c['global_competency_level'] !== null
+                    ? $competencyScale[$c['global_competency_level']] ?? null
+                    : null;
+            } else {
+                $chartGrades[] = $c['global_grade'] !== null ? (float)$c['global_grade'] : null;
+            }
             $chartMaxPts[] = (int)$c['global_max_points'];
             foreach ($c['criteria'] as $cr) {
                 $criteriaNames[$cr['name']] = $cr['color'] ?? '#6366f1';
@@ -99,8 +107,12 @@ class DashboardController
             foreach ($progressions as $c) {
                 $found = null;
                 foreach ($c['criteria'] as $cr) {
-                    if ($cr['name'] === $name && $cr['grade'] !== null) {
-                        $found = (float)$cr['grade'];
+                    if ($cr['name'] === $name) {
+                        if ($cr['grade'] !== null) {
+                            $found = (float)$cr['grade'];
+                        } elseif ($cr['competency_level'] !== null) {
+                            $found = $competencyScale[$cr['competency_level']] ?? null;
+                        }
                         break;
                     }
                 }

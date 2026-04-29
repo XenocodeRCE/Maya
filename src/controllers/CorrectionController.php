@@ -188,6 +188,11 @@ class CorrectionController
         $flash = $_SESSION['flash'] ?? null;
         unset($_SESSION['flash']);
 
+        $listenEvent = $db->fetchOne(
+            'SELECT * FROM listen_events WHERE correction_id = ?',
+            [$correctionId]
+        );
+
         $pageTitle = htmlspecialchars($correction['student_name']) . ' — ' . APP_NAME;
         $bodyClass = 'app-page correction-page';
         require __DIR__ . '/../views/corrections/show.php';
@@ -219,27 +224,81 @@ class CorrectionController
         );
 
         // Save grades if submitted
-        $globalGrade   = isset($_POST['global_grade']) ? (float)$_POST['global_grade'] : null;
+        $globalGrade   = trim($_POST['global_grade'] ?? '');
         $globalComment = trim($_POST['global_comment'] ?? '');
-        $db->execute(
-            'UPDATE corrections SET global_grade = ?, global_comment = ?, updated_at = ? WHERE id = ?',
-            [$globalGrade, $globalComment ?: null, $now, $correctionId]
-        );
 
         // Criterion grades
+        $correction = $db->fetchOne(
+            'SELECT a.criteria_evaluation_mode, a.global_evaluation_mode
+             FROM corrections c INNER JOIN assignments a ON a.id = c.assignment_id
+             WHERE c.id = ?',
+            [$correctionId]
+        );
+        $criteriaMode = $correction['criteria_evaluation_mode'] ?? 'numerical';
+        $globalMode   = $correction['global_evaluation_mode']   ?? 'numerical';
+
         $cGrades   = $_POST['criterion_grade'] ?? [];
         $cComments = $_POST['criterion_comment'] ?? [];
-        foreach ($cGrades as $criterionId => $grade) {
+        foreach ($cGrades as $criterionId => $value) {
+            if ($criteriaMode === 'competency') {
+                $db->execute(
+                    'UPDATE criterion_grades SET competency_level = ?, comment = ?
+                     WHERE correction_id = ? AND criterion_id = ?',
+                    [$value !== '' ? $value : null,
+                     trim($cComments[$criterionId] ?? '') ?: null,
+                     $correctionId, $criterionId]
+                );
+            } else {
+                $db->execute(
+                    'UPDATE criterion_grades SET grade = ?, comment = ?
+                     WHERE correction_id = ? AND criterion_id = ?',
+                    [$value !== '' ? (float)$value : null,
+                     trim($cComments[$criterionId] ?? '') ?: null,
+                     $correctionId, $criterionId]
+                );
+            }
+        }
+
+        // Global grade/competency
+        if ($globalMode === 'competency') {
             $db->execute(
-                'UPDATE criterion_grades SET grade = ?, comment = ?
-                 WHERE correction_id = ? AND criterion_id = ?',
-                [$grade !== '' ? (float)$grade : null,
-                 trim($cComments[$criterionId] ?? '') ?: null,
-                 $correctionId, $criterionId]
+                'UPDATE corrections SET global_competency_level = ?, global_comment = ?, updated_at = ? WHERE id = ?',
+                [$globalGrade ?: null, $globalComment ?: null, $now, $correctionId]
+            );
+        } else {
+            $db->execute(
+                'UPDATE corrections SET global_grade = ?, global_comment = ?, updated_at = ? WHERE id = ?',
+                [$globalGrade !== '' ? (float)$globalGrade : null, $globalComment ?: null, $now, $correctionId]
             );
         }
 
         $_SESSION['flash'] = ['type' => 'success', 'msg' => 'Correction publiée. L\'élève peut maintenant y accéder.'];
+        header('Location: /corrections/' . $correctionId);
+        exit;
+    }
+
+    public function replyComment(array $params): void
+    {
+        Auth::requireTeacher();
+        Auth::verifyCsrf();
+
+        $teacherId    = Auth::teacherId();
+        $db           = $this->db();
+        $correctionId = $params['id'];
+
+        $correction = $db->fetchOne(
+            'SELECT id FROM corrections WHERE id = ? AND teacher_id = ?',
+            [$correctionId, $teacherId]
+        );
+        if (!$correction) { $this->notFound(); return; }
+
+        $reply = trim($_POST['teacher_reply'] ?? '');
+        $db->execute(
+            'UPDATE corrections SET teacher_reply = ?, teacher_replied_at = ?, teacher_read_comment = 1, updated_at = ? WHERE id = ?',
+            [$reply ?: null, $reply ? date('Y-m-d\TH:i:s\Z') : null, date('Y-m-d\TH:i:s\Z'), $correctionId]
+        );
+
+        $_SESSION['flash'] = ['type' => 'success', 'msg' => 'Réponse envoyée.'];
         header('Location: /corrections/' . $correctionId);
         exit;
     }

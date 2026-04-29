@@ -3,6 +3,7 @@
  * Per-student longitudinal progress view.
  * Vars: $studentInfo, $progressions, $chartLabels, $chartGrades, $chartMaxPts, $criteriaDatasets
  */
+$competencyLabels = ['not_acquired' => 'Non acquis', 'in_progress' => 'En cours', 'acquired' => 'Acquis', 'exceeds' => 'Dépassé'];
 ?>
 <?php require __DIR__ . '/../layout/head.php'; ?>
 <?php require __DIR__ . '/../layout/navbar.php'; ?>
@@ -93,11 +94,15 @@
                     <td><?= htmlspecialchars($c['assignment_title']) ?></td>
                     <td class="text-muted text-sm"><?= htmlspecialchars(substr($c['published_at'], 0, 10)) ?></td>
                     <td>
-                        <?php if ($c['global_grade'] !== null): ?>
+                        <?php if ($c['global_evaluation_mode'] === 'competency'): ?>
+                            <?php if ($c['global_competency_level']): ?>
+                                <span class="badge badge-blue"><?= htmlspecialchars($competencyLabels[$c['global_competency_level']] ?? $c['global_competency_level']) ?></span>
+                            <?php else: ?>
+                                <span class="text-muted">—</span>
+                            <?php endif; ?>
+                        <?php elseif ($c['global_grade'] !== null): ?>
                             <strong><?= htmlspecialchars((string)$c['global_grade']) ?></strong>
                             <span class="text-muted">/ <?= (int)$c['global_max_points'] ?></span>
-                        <?php elseif ($c['global_competency_level']): ?>
-                            <?= htmlspecialchars($c['global_competency_level']) ?>
                         <?php else: ?>
                             <span class="text-muted">—</span>
                         <?php endif; ?>
@@ -125,6 +130,8 @@
 <script>
 const labels = <?= json_encode(array_values($chartLabels)) ?>;
 const grades = <?= json_encode(array_values($chartGrades)) ?>;
+const isCompetency = grades.some(v => v !== null && Number.isInteger(v) && v <= 3 && <?= json_encode(array_column($progressions, 'global_evaluation_mode')) ?>.includes('competency'));
+const competencyLabels = ['Non acquis', 'En cours', 'Acquis', 'Dépassé'];
 
 // Global chart
 if (document.getElementById('globalChart') && labels.length) {
@@ -146,7 +153,14 @@ if (document.getElementById('globalChart') && labels.length) {
             responsive: true,
             plugins: { legend: { display: false } },
             scales: {
-                y: { beginAtZero: true, grid: { color: '#f3f4f6' } },
+                y: {
+                    beginAtZero: true,
+                    grid: { color: '#f3f4f6' },
+                    ...(isCompetency ? {
+                        min: 0, max: 3,
+                        ticks: { callback: v => competencyLabels[v] ?? v, stepSize: 1 }
+                    } : {})
+                },
                 x: { grid: { display: false } }
             }
         }

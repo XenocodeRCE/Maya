@@ -30,7 +30,7 @@ class DashboardService
     {
         $corrections = $this->db->fetchAll(
             'SELECT c.id, c.published_at, c.global_grade, c.global_competency_level,
-                    c.global_evaluation_mode, c.global_max_points,
+                    a.global_evaluation_mode, a.global_max_points,
                     a.title AS assignment_title, a.id AS assignment_id
              FROM corrections c
              INNER JOIN assignments a ON a.id = c.assignment_id
@@ -177,7 +177,7 @@ class DashboardService
     public function groupStudentSummary(string $groupId, string $teacherId): array
     {
         return $this->db->fetchAll(
-            'SELECT s.id, s.display_name, s.email,
+            'SELECT s.id, s.display_name,
                     COUNT(DISTINCT c.id)    AS total_corrections,
                     MAX(c.published_at)     AS last_correction_date,
                     ROUND(AVG(CAST(c.global_grade AS REAL)), 1) AS avg_grade,
@@ -209,7 +209,7 @@ class DashboardService
     ): array {
         return $this->db->fetchAll(
             'SELECT c.id, c.published_at, c.ai_suggested_comment,
-                    c.global_grade, c.global_max_points,
+                    c.global_grade, a.global_max_points,
                     a.title AS assignment_title
              FROM corrections c
              INNER JOIN assignments a ON a.id = c.assignment_id

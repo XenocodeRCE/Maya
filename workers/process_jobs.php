@@ -94,7 +94,7 @@ function processAIAnalysis(Database $db, array $task): void
         );
 
         if ($segment) {
-            $audioPath = APP_ROOT . '/' . ltrim($segment['source_url'], '/');
+            $audioPath = APP_ROOT . '/public' . $segment['source_url'];
             if (is_file($audioPath)) {
                 $db->execute(
                     'UPDATE corrections SET transcription_status = "processing", updated_at = ? WHERE id = ?',

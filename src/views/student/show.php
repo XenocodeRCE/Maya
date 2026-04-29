@@ -169,6 +169,15 @@ $competencyLabels = [
                         <?= htmlspecialchars($correction['student_comment']) ?>
                     </div>
                 <?php endif; ?>
+                <?php if ($correction['teacher_reply']): ?>
+                    <div class="alert alert-success" style="margin-bottom:1rem">
+                        <strong>Réponse de votre professeur :</strong><br>
+                        <?= htmlspecialchars($correction['teacher_reply']) ?>
+                        <div class="text-xs text-muted" style="margin-top:.3rem">
+                            <?= htmlspecialchars(substr($correction['teacher_replied_at'] ?? '', 0, 10)) ?>
+                        </div>
+                    </div>
+                <?php endif; ?>
                 <form method="POST" action="/s/<?= rawurlencode($correction['access_code']) ?>/feedback">
                     <input type="hidden" name="_csrf" value="<?= htmlspecialchars(\Maya\Auth::csrfToken()) ?>">
                     <textarea name="comment" rows="3" maxlength="2000" required
@@ -193,6 +202,14 @@ document.querySelectorAll('audio[data-correction]').forEach(audio => {
             method: 'POST',
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
             body: '_csrf=<?= urlencode(\Maya\Auth::csrfToken()) ?>'
+        });
+    });
+    audio.addEventListener('ended', function() {
+        const code = this.dataset.correction;
+        fetch('/s/' + encodeURIComponent(code) + '/listen', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: '_csrf=<?= urlencode(\Maya\Auth::csrfToken()) ?>&listened_full=1'
         });
     });
 });

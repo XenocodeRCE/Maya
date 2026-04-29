@@ -23,7 +23,7 @@ class Auth
             session_set_cookie_params([
                 'lifetime' => $lifetime,
                 'path'     => '/',
-                'secure'   => APP_ENV === 'production',
+                'secure'   => false,
                 'httponly' => true,
                 'samesite' => 'Lax',
             ]);
@@ -46,7 +46,12 @@ class Auth
     public static function login(array $teacher): void
     {
         self::start();
+        // Preserve CSRF token across session regeneration
+        $csrf = $_SESSION['csrf_token'] ?? null;
         session_regenerate_id(true);
+        if ($csrf !== null) {
+            $_SESSION['csrf_token'] = $csrf;
+        }
         $_SESSION['teacher'] = [
             'id'          => $teacher['id'],
             'email'       => $teacher['email'],

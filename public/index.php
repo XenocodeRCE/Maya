@@ -81,6 +81,7 @@ $router->get('/groups/create',                               'GroupController@sh
 $router->post('/groups',                                     'GroupController@create');
 $router->get('/groups/:id',                                  'GroupController@show');
 $router->post('/groups/:id/students',                        'GroupController@addStudent');
+$router->post('/groups/:id/students/bulk',                   'GroupController@addStudentsBulk');
 $router->post('/groups/:id/students/:student_id/remove',     'GroupController@removeStudent');
 $router->post('/groups/:id/archive',                         'GroupController@archive');
 
@@ -99,11 +100,14 @@ $router->get('/corrections/create',              'CorrectionController@showCreat
 $router->post('/corrections',                    'CorrectionController@create');
 $router->get('/corrections/:id',                 'CorrectionController@show');
 $router->post('/corrections/:id/publish',        'CorrectionController@publish');
+$router->post('/corrections/:id/reply',          'CorrectionController@replyComment');
 
 // Audio API
 $router->post('/api/corrections/:id/upload',                         'AudioApiController@upload');
+$router->post('/api/corrections/:id/analyze',                        'AudioApiController@analyze');
+$router->post('/api/corrections/:id/transcription',                  'AudioApiController@saveTranscription');
 $router->get('/api/corrections/:id/progress',                        'AudioApiController@progress');
-$router->post('/api/corrections/:id/segments/:segmentId',            'AudioApiController@deleteSegment');
+$router->delete('/api/corrections/:id/segments/:segmentId',          'AudioApiController@deleteSegment');
 
 // Public student page (no auth)
 $router->get('/s/:code',              'StudentPageController@show');

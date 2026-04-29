@@ -79,35 +79,29 @@ class AudioApiController
         $label     = $_POST['segment_label'] ?? null;
         $duration  = is_numeric($_POST['duration'] ?? '') ? (float)$_POST['duration'] : null;
 
-        $segmentId = $db->insert('audio_segments', [
-            'id'            => $db->cuid(),
+        $segmentId = $db->cuid();
+        $db->insert('audio_segments', [
+            'id'            => $segmentId,
             'correction_id' => $correctionId,
             'source_url'    => $relUrl,
             'mime_type'     => $mime,
-            'duration_s'    => $duration,
-            'label'         => $label,
+            'duration'      => $duration ?? 0,
+            'name'          => $label,
         ]);
 
-        // Insert timeline item
+        // Insert timeline item — sort_order after existing items
+        $maxOrder = $db->fetchOne(
+            'SELECT COALESCE(MAX(sort_order), 0) AS m FROM audio_timeline_items WHERE correction_id = ?',
+            [$correctionId]
+        )['m'] ?? 0;
+
         $db->insert('audio_timeline_items', [
-            'id'             => $db->cuid(),
-            'correction_id'  => $correctionId,
-            'segment_id'     => $segmentId,
-            'source_url'     => $relUrl,
-            'mime_type'      => $mime,
-            'duration_s'     => $duration,
-            'start_time_s'   => 0,
-            'end_time_s'     => $duration,
-            'timeline_order' => PHP_INT_MAX,  // will be reordered client-side
-        ]);
-
-        // Dispatch AI analysis task
-        $db->insert('tasks', [
             'id'            => $db->cuid(),
-            'type'          => 'ai_analysis',
             'correction_id' => $correctionId,
-            'status'        => 'pending',
-            'progress'      => 0,
+            'segment_id'    => $segmentId,
+            'sort_order'    => (int)$maxOrder + 1,
+            'trim_start'    => 0,
+            'trim_end'      => $duration,
         ]);
 
         echo json_encode([
@@ -117,6 +111,120 @@ class AudioApiController
             'mime'       => $mime,
             'duration'   => $duration,
         ]);
+    }
+
+    // POST /api/corrections/:id/transcription  — save edited transcription and/or synthesis
+    public function saveTranscription(array $params): void
+    {
+        header('Content-Type: application/json');
+        Auth::requireTeacher();
+        Auth::verifyCsrf();
+
+        $correctionId = $params['id'];
+        $db           = Database::getInstance();
+        $teacherId    = Auth::teacherId();
+
+        $correction = $db->fetchOne(
+            'SELECT id FROM corrections WHERE id = ? AND teacher_id = ?',
+            [$correctionId, $teacherId]
+        );
+        if (!$correction) {
+            http_response_code(403);
+            echo json_encode(['error' => 'Not found']);
+            return;
+        }
+
+        $fields = [];
+        $values = [];
+
+        if (isset($_POST['transcription'])) {
+            $fields[] = 'transcription = ?';
+            $values[] = $_POST['transcription'];
+        }
+        if (isset($_POST['synthesis'])) {
+            $fields[] = 'ai_suggested_comment = ?';
+            $values[] = $_POST['synthesis'];
+        }
+
+        if (empty($fields)) {
+            echo json_encode(['ok' => true]);
+            return;
+        }
+
+        $fields[] = 'updated_at = ?';
+        $values[] = date('Y-m-d\TH:i:s\Z');
+        $values[] = $correctionId;
+
+        $db->execute(
+            'UPDATE corrections SET ' . implode(', ', $fields) . ' WHERE id = ?',
+            $values
+        );
+
+        echo json_encode(['ok' => true]);
+    }
+
+    // POST /api/corrections/:id/analyze  — trigger AI analysis on demand
+    public function analyze(array $params): void
+    {
+        header('Content-Type: application/json');
+        Auth::requireTeacher();
+
+        $correctionId = $params['id'];
+        $db           = Database::getInstance();
+        $teacherId    = Auth::teacherId();
+
+        $correction = $db->fetchOne(
+            'SELECT id FROM corrections WHERE id = ? AND teacher_id = ?',
+            [$correctionId, $teacherId]
+        );
+        if (!$correction) {
+            http_response_code(403);
+            echo json_encode(['error' => 'Not found']);
+            return;
+        }
+
+        // Check at least one segment exists
+        $segment = $db->fetchOne(
+            'SELECT id FROM audio_segments WHERE correction_id = ? LIMIT 1',
+            [$correctionId]
+        );
+        if (!$segment) {
+            http_response_code(400);
+            echo json_encode(['error' => 'Aucun enregistrement audio à analyser.']);
+            return;
+        }
+
+        // Cancel any existing pending/failed task first
+        $db->execute(
+            'DELETE FROM tasks WHERE correction_id = ? AND status IN ("pending","failed")',
+            [$correctionId]
+        );
+
+        $db->insert('tasks', [
+            'id'            => $db->cuid(),
+            'type'          => 'ai_analysis',
+            'correction_id' => $correctionId,
+            'teacher_id'    => $teacherId,
+            'status'        => 'pending',
+            'progress'      => 0,
+        ]);
+
+        $this->spawnWorker();
+
+        echo json_encode(['ok' => true]);
+    }
+
+    private function spawnWorker(): void
+    {
+        $php    = PHP_BINARY;
+        $script = APP_ROOT . '/workers/process_jobs.php';
+
+        if (PHP_OS_FAMILY === 'Windows') {
+            $cmd = 'start /B "" "' . $php . '" "' . $script . '" > nul 2>&1';
+            pclose(popen($cmd, 'r'));
+        } else {
+            exec('"' . $php . '" "' . $script . '" > /dev/null 2>&1 &');
+        }
     }
 
     // GET /api/corrections/:id/progress  — SSE stream for task status
@@ -187,13 +295,29 @@ class AudioApiController
         if (!$segment) { http_response_code(404); echo json_encode(['error' => 'Not found']); return; }
 
         // Delete file
-        $filePath = APP_ROOT . '/' . ltrim($segment['source_url'], '/');
+        $filePath = APP_ROOT . '/public' . $segment['source_url'];
         if (is_file($filePath)) {
             unlink($filePath);
         }
 
         $db->execute('DELETE FROM audio_timeline_items WHERE segment_id = ?', [$segment['id']]);
         $db->execute('DELETE FROM audio_segments WHERE id = ?', [$segment['id']]);
+
+        // If no segments remain, clear transcription and analysis from the correction
+        $remaining = $db->fetchOne(
+            'SELECT COUNT(*) AS cnt FROM audio_segments WHERE correction_id = ?',
+            [$params['id']]
+        );
+        if (($remaining['cnt'] ?? 0) === 0) {
+            $db->execute(
+                'UPDATE corrections
+                 SET transcription = NULL, transcription_status = "pending",
+                     ai_suggested_grade = NULL, ai_suggested_comment = NULL,
+                     analysis_status = "pending", updated_at = ?
+                 WHERE id = ?',
+                [date('Y-m-d\TH:i:s\Z'), $params['id']]
+            );
+        }
 
         echo json_encode(['ok' => true]);
     }

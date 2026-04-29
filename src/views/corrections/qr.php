@@ -1,8 +1,3 @@
-<?php
-// QR page — uses a Google Charts-compatible QR API (external) or a local SVG
-// For true self-hosted, replace with a PHP QR lib call.
-$qrApiUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=' . rawurlencode($url);
-?>
 <?php require __DIR__ . '/../layout/head.php'; ?>
 <?php require __DIR__ . '/../layout/navbar.php'; ?>
 
@@ -14,9 +9,7 @@ $qrApiUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=' . r
 
     <div style="display:flex;gap:2rem;align-items:flex-start;flex-wrap:wrap">
         <div class="card" style="text-align:center;padding:2rem">
-            <img src="<?= htmlspecialchars($qrApiUrl) ?>"
-                 alt="QR Code" width="250" height="250"
-                 style="display:block;margin:0 auto">
+            <canvas id="qr-canvas" style="display:block;margin:0 auto"></canvas>
             <p class="text-muted text-sm" style="margin-top:1rem">
                 <?= htmlspecialchars($correction['assignment_title']) ?><br>
                 <strong><?= htmlspecialchars($correction['student_name']) ?></strong>
@@ -25,7 +18,7 @@ $qrApiUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=' . r
                 Code d'accès : <strong style="font-size:1.2rem;letter-spacing:.1em"><?= htmlspecialchars($correction['access_code']) ?></strong>
             </p>
             <div style="margin-top:1.25rem;display:flex;gap:.75rem;justify-content:center;flex-wrap:wrap">
-                <a href="<?= htmlspecialchars($qrApiUrl) ?>" download="qr-<?= htmlspecialchars($correction['access_code']) ?>.png"
+                <a id="qr-download" download="qr-<?= htmlspecialchars($correction['access_code']) ?>.png"
                    class="btn btn-secondary btn-sm">⬇ Télécharger le QR</a>
                 <a href="<?= htmlspecialchars($url) ?>" target="_blank"
                    class="btn btn-ghost btn-sm">Ouvrir la page élève ↗</a>
@@ -47,4 +40,17 @@ $qrApiUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=' . r
     </div>
 </div>
 
+<?php
+$qrUrl = json_encode($url);
+$extraScripts = '<script>
+function _initQR() {
+    QRCode.toCanvas(document.getElementById(\'qr-canvas\'), ' . $qrUrl . ', { width: 250, margin: 2 }, function (err) {
+        if (err) return;
+        var dl = document.getElementById(\'qr-download\');
+        dl.href = document.getElementById(\'qr-canvas\').toDataURL(\'image/png\');
+    });
+}
+</script>
+<script src="/assets/js/qrcode.min.js" onload="_initQR()"></script>';
+?>
 <?php require __DIR__ . '/../layout/foot.php'; ?>

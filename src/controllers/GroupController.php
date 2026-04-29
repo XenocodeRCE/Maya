@@ -197,6 +197,64 @@ class GroupController
     }
 
     // -----------------------------------------------------------------------
+    // Add multiple students at once (one name per line)
+    // -----------------------------------------------------------------------
+
+    public function addStudentsBulk(array $params): void
+    {
+        Auth::requireTeacher();
+        Auth::verifyCsrf();
+
+        $teacherId = Auth::teacherId();
+        $groupId   = $params['id'];
+        $db        = $this->db();
+
+        $group = $db->fetchOne(
+            'SELECT id FROM groups WHERE id = ? AND teacher_id = ?',
+            [$groupId, $teacherId]
+        );
+        if (!$group) { $this->notFound(); return; }
+
+        $raw   = $_POST['names'] ?? '';
+        $lines = preg_split('/\r\n|\r|\n/', $raw);
+        $added = 0;
+        $now   = date('Y-m-d\TH:i:s\Z');
+
+        foreach ($lines as $line) {
+            $name = trim($line);
+            if ($name === '') continue;
+
+            // Check if a student with this exact name already exists for this teacher
+            $existing = $db->fetchOne(
+                'SELECT id FROM students WHERE display_name = ? AND teacher_id = ?',
+                [$name, $teacherId]
+            );
+
+            if ($existing) {
+                $studentId = $existing['id'];
+            } else {
+                $studentId = Database::cuid();
+                $db->execute(
+                    'INSERT INTO students (id, display_name, teacher_id, created_at, updated_at)
+                     VALUES (?, ?, ?, ?, ?)',
+                    [$studentId, $name, $teacherId, $now, $now]
+                );
+            }
+
+            $db->execute(
+                'INSERT OR IGNORE INTO group_members (id, group_id, student_id)
+                 VALUES (?, ?, ?)',
+                [Database::cuid(), $groupId, $studentId]
+            );
+            $added++;
+        }
+
+        $_SESSION['flash'] = ['type' => 'success', 'msg' => "$added élève(s) ajouté(s) à la classe."];
+        header('Location: /groups/' . $groupId);
+        exit;
+    }
+
+    // -----------------------------------------------------------------------
     // Remove student from group
     // -----------------------------------------------------------------------
 
