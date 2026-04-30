@@ -131,6 +131,7 @@ CREATE TABLE IF NOT EXISTS assignments (
     criteria_max_points      INTEGER NOT NULL DEFAULT 5,
     global_evaluation_mode   TEXT NOT NULL DEFAULT 'numerical',
     global_max_points        INTEGER NOT NULL DEFAULT 20,
+    coefficient              REAL NOT NULL DEFAULT 1,
     allow_feedback           INTEGER NOT NULL DEFAULT 1,
     allow_download           INTEGER NOT NULL DEFAULT 0,
     created_at               TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
@@ -140,6 +141,16 @@ CREATE TABLE IF NOT EXISTS assignments (
 );
 CREATE INDEX IF NOT EXISTS idx_assignments_teacher ON assignments (teacher_id);
 CREATE INDEX IF NOT EXISTS idx_assignments_group   ON assignments (group_id);
+
+CREATE TABLE IF NOT EXISTS assignment_groups (
+    assignment_id TEXT NOT NULL,
+    group_id      TEXT NOT NULL,
+    PRIMARY KEY (assignment_id, group_id),
+    FOREIGN KEY (assignment_id) REFERENCES assignments(id) ON DELETE CASCADE,
+    FOREIGN KEY (group_id)      REFERENCES groups(id)      ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_assignment_groups_assignment ON assignment_groups (assignment_id);
+CREATE INDEX IF NOT EXISTS idx_assignment_groups_group      ON assignment_groups (group_id);
 
 CREATE TABLE IF NOT EXISTS criteria (
     id           TEXT PRIMARY KEY,

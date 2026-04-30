@@ -26,11 +26,12 @@ class AssignmentController
 
         $assignments = $db->fetchAll(
             'SELECT a.*,
-                    g.name AS group_name,
+                    GROUP_CONCAT(g.name, ", ") AS group_names,
                     COUNT(DISTINCT c.id)                                    AS correction_count,
                     SUM(CASE WHEN c.status = "published" THEN 1 ELSE 0 END) AS published_count
              FROM assignments a
-             LEFT JOIN groups     g ON g.id = a.group_id
+             LEFT JOIN assignment_groups ag ON ag.assignment_id = a.id
+             LEFT JOIN groups     g ON g.id = ag.group_id
              LEFT JOIN corrections c ON c.assignment_id = a.id
              WHERE a.teacher_id = ? AND a.is_archived = 0
              GROUP BY a.id
@@ -77,19 +78,20 @@ class AssignmentController
 
         $title       = trim($_POST['title'] ?? '');
         $description = trim($_POST['description'] ?? '');
-        $groupId     = $_POST['group_id'] ?? null;
+        $groupIds    = array_filter(array_map('trim', (array) ($_POST['group_ids'] ?? [])));
         $subject     = trim($_POST['subject'] ?? '');
         $dueDate     = trim($_POST['due_date'] ?? '');
-        $evalMode    = in_array($_POST['global_evaluation_mode'] ?? '', ['numerical', 'competency'])
+        $evalMode    = in_array($_POST['global_evaluation_mode'] ?? '', ['numerical', 'competency', 'none'])
                         ? $_POST['global_evaluation_mode']
                         : 'numerical';
-        $maxPoints   = max(1, (int) ($_POST['global_max_points'] ?? 20));
-        $criteriaMode  = in_array($_POST['criteria_evaluation_mode'] ?? '', ['numerical', 'competency'])
+        $maxPoints   = ($evalMode === 'numerical') ? max(1, (int) ($_POST['global_max_points'] ?? 20)) : 20;
+        $criteriaMode  = in_array($_POST['criteria_evaluation_mode'] ?? '', ['numerical', 'competency', 'none'])
                         ? $_POST['criteria_evaluation_mode']
-                        : 'numerical';
+                        : 'none';
         $criteriaMax   = max(1, (int) ($_POST['criteria_max_points'] ?? 5));
         $allowFeedback = isset($_POST['allow_feedback']) ? 1 : 0;
         $allowDownload = isset($_POST['allow_download']) ? 1 : 0;
+        $coefficient   = max(0.5, (float) ($_POST['coefficient'] ?? 1));
 
         if ($title === '') {
             $_SESSION['flash_error'] = 'Le titre est obligatoire.';
@@ -98,13 +100,12 @@ class AssignmentController
         }
 
         // Validate group ownership
-        if ($groupId) {
-            $g = $db->fetchOne(
-                'SELECT id FROM groups WHERE id = ? AND teacher_id = ?',
-                [$groupId, $teacherId]
-            );
-            if (!$g) { $groupId = null; }
+        $validGroupIds = [];
+        foreach ($groupIds as $gid) {
+            $g = $db->fetchOne('SELECT id FROM groups WHERE id = ? AND teacher_id = ?', [$gid, $teacherId]);
+            if ($g) { $validGroupIds[] = $gid; }
         }
+        $primaryGroupId = $validGroupIds[0] ?? null;
 
         $id  = Database::cuid();
         $now = date('Y-m-d\TH:i:s\Z');
@@ -112,17 +113,25 @@ class AssignmentController
         $db->execute(
             'INSERT INTO assignments
                 (id, title, description, subject, teacher_id, group_id, due_date,
-                 global_evaluation_mode, global_max_points,
+                 global_evaluation_mode, global_max_points, coefficient,
                  criteria_evaluation_mode, criteria_max_points,
                  allow_feedback, allow_download, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
             [
                 $id, $title, $description ?: null, $subject ?: null,
-                $teacherId, $groupId ?: null, $dueDate ?: null,
-                $evalMode, $maxPoints, $criteriaMode, $criteriaMax,
+                $teacherId, $primaryGroupId, $dueDate ?: null,
+                $evalMode, $maxPoints, $coefficient, $criteriaMode, $criteriaMax,
                 $allowFeedback, $allowDownload, $now, $now,
             ]
         );
+
+        // Link to selected groups
+        foreach ($validGroupIds as $gid) {
+            $db->execute(
+                'INSERT OR IGNORE INTO assignment_groups (assignment_id, group_id) VALUES (?, ?)',
+                [$id, $gid]
+            );
+        }
 
         // Criteria rows
         $criteriaNames = $_POST['criteria_name'] ?? [];
@@ -161,13 +170,17 @@ class AssignmentController
         $assignmentId = $params['id'];
 
         $assignment = $db->fetchOne(
-            'SELECT a.*, g.name AS group_name
-             FROM assignments a
-             LEFT JOIN groups g ON g.id = a.group_id
-             WHERE a.id = ? AND a.teacher_id = ?',
+            'SELECT a.* FROM assignments a WHERE a.id = ? AND a.teacher_id = ?',
             [$assignmentId, $teacherId]
         );
         if (!$assignment) { $this->notFound(); return; }
+
+        $assignmentGroups = $db->fetchAll(
+            'SELECT g.* FROM groups g
+             INNER JOIN assignment_groups ag ON ag.group_id = g.id
+             WHERE ag.assignment_id = ?',
+            [$assignmentId]
+        );
 
         $criteria = $db->fetchAll(
             'SELECT * FROM criteria WHERE assignment_id = ? ORDER BY sort_order',
@@ -183,17 +196,19 @@ class AssignmentController
             [$assignmentId]
         );
 
-        // Students in the group not yet having a correction for this assignment
+        // Students in linked groups not yet having a correction
         $studentsWithoutCorrection = [];
-        if ($assignment['group_id']) {
+        if (!empty($assignmentGroups)) {
+            $gids = array_column($assignmentGroups, 'id');
+            $placeholders = implode(',', array_fill(0, count($gids), '?'));
             $studentsWithoutCorrection = $db->fetchAll(
-                'SELECT s.* FROM students s
-                 INNER JOIN group_members gm ON gm.student_id = s.id AND gm.group_id = ?
+                "SELECT DISTINCT s.* FROM students s
+                 INNER JOIN group_members gm ON gm.student_id = s.id AND gm.group_id IN ($placeholders)
                  WHERE s.id NOT IN (
                      SELECT student_id FROM corrections WHERE assignment_id = ?
                  )
-                 ORDER BY s.display_name',
-                [$assignment['group_id'], $assignmentId]
+                 ORDER BY s.display_name",
+                [...$gids, $assignmentId]
             );
         }
 

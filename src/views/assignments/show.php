@@ -17,8 +17,8 @@ $badges = [
         <div>
             <h1><?= htmlspecialchars($assignment['title']) ?></h1>
             <span class="text-muted text-sm">
-                <?php if ($assignment['group_name']): ?>
-                    <?= htmlspecialchars($assignment['group_name']) ?> ·
+                <?php if (!empty($assignmentGroups)): ?>
+                    <?= htmlspecialchars(implode(', ', array_column($assignmentGroups, 'name'))) ?> ·
                 <?php endif; ?>
                 <?= count($corrections) ?> correction<?= count($corrections) !== 1 ? 's' : '' ?>
             </span>

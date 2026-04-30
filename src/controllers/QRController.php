@@ -37,7 +37,9 @@ class QRController
             return;
         }
 
-        $url = APP_URL . '/s/' . rawurlencode($correction['access_code']);
+        $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+        $host   = $_SERVER['HTTP_HOST'] ?? parse_url(APP_URL, PHP_URL_HOST);
+        $url    = $scheme . '://' . $host . '/s/' . rawurlencode($correction['access_code']);
 
         $pageTitle = 'QR Code — ' . htmlspecialchars($correction['student_name']);
         $bodyClass = 'app-page';

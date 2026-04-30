@@ -43,7 +43,7 @@
                                     </a>
                                 </td>
                                 <td class="text-muted text-sm">
-                                    <?= htmlspecialchars($a['group_name'] ?? '—') ?>
+                                    <?= htmlspecialchars($a['group_names'] ?? '—') ?>
                                 </td>
                                 <td><?= (int)$a['correction_count'] ?></td>
                                 <td><?= (int)$a['published_count'] ?></td>
