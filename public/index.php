@@ -89,7 +89,8 @@ $router->post('/groups/:id/archive',                         'GroupController@ar
 $router->get('/assignments',          'AssignmentController@index');
 $router->get('/assignments/create',   'AssignmentController@showCreate');
 $router->post('/assignments',         'AssignmentController@create');
-$router->get('/assignments/:id',      'AssignmentController@show');
+$router->get('/assignments/:id',           'AssignmentController@show');
+$router->get('/assignments/:id/qr-print', 'AssignmentController@qrPrint');
 $router->post('/assignments/:id/archive', 'AssignmentController@archive');
 
 // QR codes
@@ -110,7 +111,8 @@ $router->get('/api/corrections/:id/progress',                        'AudioApiCo
 $router->delete('/api/corrections/:id/segments/:segmentId',          'AudioApiController@deleteSegment');
 
 // Public student page (no auth)
-$router->get('/s/:code',              'StudentPageController@show');
+$router->get('/s',        'StudentPageController@home');
+$router->get('/s/:code',  'StudentPageController@show');
 $router->post('/s/:code/feedback',    'StudentPageController@submitFeedback');
 $router->post('/s/:code/listen',      'StudentPageController@trackListen');
 

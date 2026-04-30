@@ -239,6 +239,36 @@ class AssignmentController
         exit;
     }
 
+    public function qrPrint(array $params): void
+    {
+        Auth::requireTeacher();
+        $teacherId    = Auth::teacherId();
+        $db           = $this->db();
+        $assignmentId = $params['id'];
+
+        $assignment = $db->fetchOne(
+            'SELECT a.* FROM assignments a WHERE a.id = ? AND a.teacher_id = ?',
+            [$assignmentId, $teacherId]
+        );
+        if (!$assignment) { $this->notFound(); return; }
+
+        $corrections = $db->fetchAll(
+            'SELECT c.id, c.access_code, s.display_name AS student_name
+             FROM corrections c
+             INNER JOIN students s ON s.id = c.student_id
+             WHERE c.assignment_id = ?
+             ORDER BY s.display_name',
+            [$assignmentId]
+        );
+
+        $scheme   = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+        $host     = $_SERVER['HTTP_HOST'] ?? parse_url(APP_URL, PHP_URL_HOST);
+        $baseUrl  = $scheme . '://' . $host;
+
+        $pageTitle = 'QR Codes — ' . htmlspecialchars($assignment['title']);
+        require __DIR__ . '/../views/assignments/qr_print.php';
+    }
+
     private function notFound(): void
     {
         http_response_code(404);

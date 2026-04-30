@@ -24,6 +24,10 @@ $badges = [
             </span>
         </div>
         <div class="flex gap-2">
+            <?php if (!empty($corrections)): ?>
+                <a href="/assignments/<?= htmlspecialchars($assignment['id']) ?>/qr-print"
+                   target="_blank" class="btn btn-secondary btn-sm">🖨 Imprimer les QR codes</a>
+            <?php endif; ?>
             <a href="/assignments" class="btn btn-secondary btn-sm">← Devoirs</a>
             <form method="POST" action="/assignments/<?= htmlspecialchars($assignment['id']) ?>/archive"
                   onsubmit="return confirm('Archiver ce devoir ?')">

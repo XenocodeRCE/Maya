@@ -18,6 +18,18 @@ class StudentPageController
         return Database::getInstance();
     }
 
+    public function home(array $params): void
+    {
+        // If a code is submitted via GET, redirect directly
+        $code = strtoupper(trim($_GET['code'] ?? ''));
+        if ($code !== '') {
+            header('Location: /s/' . rawurlencode($code));
+            exit;
+        }
+        $pageTitle = 'Accéder à ma correction';
+        require __DIR__ . '/../views/student/home.php';
+    }
+
     public function show(array $params): void
     {
         $db   = $this->db();
