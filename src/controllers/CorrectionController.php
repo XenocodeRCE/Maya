@@ -193,6 +193,16 @@ class CorrectionController
             [$correctionId]
         );
 
+        // Folios attached to this correction
+        $attachedFolios = $db->fetchAll(
+            'SELECT f.id, f.code, f.title
+             FROM folios f
+             INNER JOIN correction_folios cf ON cf.folio_id = f.id
+             WHERE cf.correction_id = ?
+             ORDER BY f.sort_order ASC, f.code ASC',
+            [$correctionId]
+        );
+
         $pageTitle = htmlspecialchars($correction['student_name']) . ' — ' . APP_NAME;
         $bodyClass = 'app-page correction-page';
         require __DIR__ . '/../views/corrections/show.php';
@@ -301,6 +311,85 @@ class CorrectionController
         $_SESSION['flash'] = ['type' => 'success', 'msg' => 'Réponse envoyée.'];
         header('Location: /corrections/' . $correctionId);
         exit;
+    }
+
+    // -----------------------------------------------------------------------
+    // API: save grades (AJAX, JSON response)
+    // -----------------------------------------------------------------------
+
+    public function saveGrades(array $params): void
+    {
+        header('Content-Type: application/json; charset=utf-8');
+        Auth::requireTeacher();
+        Auth::verifyCsrf();
+
+        $teacherId    = Auth::teacherId();
+        $db           = $this->db();
+        $correctionId = $params['id'];
+
+        $correction = $db->fetchOne(
+            'SELECT c.id, a.criteria_evaluation_mode, a.global_evaluation_mode
+             FROM corrections c
+             INNER JOIN assignments a ON a.id = c.assignment_id
+             WHERE c.id = ? AND c.teacher_id = ?',
+            [$correctionId, $teacherId]
+        );
+        if (!$correction) {
+            http_response_code(404);
+            echo json_encode(['error' => 'Correction introuvable']);
+            return;
+        }
+
+        $now          = date('Y-m-d\TH:i:s\Z');
+        $criteriaMode = $correction['criteria_evaluation_mode'] ?? 'numerical';
+        $globalMode   = $correction['global_evaluation_mode']   ?? 'numerical';
+
+        // Criterion grades
+        $cGrades = $_POST['criterion_grade'] ?? [];
+        foreach ($cGrades as $criterionId => $value) {
+            if ($criteriaMode === 'competency') {
+                $db->execute(
+                    'UPDATE criterion_grades SET competency_level = ?
+                     WHERE correction_id = ? AND criterion_id = ?',
+                    [$value !== '' ? $value : null, $correctionId, $criterionId]
+                );
+            } else {
+                $db->execute(
+                    'UPDATE criterion_grades SET grade = ?
+                     WHERE correction_id = ? AND criterion_id = ?',
+                    [$value !== '' ? (float)$value : null, $correctionId, $criterionId]
+                );
+            }
+        }
+
+        // Global grade / competency
+        $globalGrade   = $_POST['global_grade']   ?? null;
+        $globalComment = $_POST['global_comment'] ?? null;
+
+        $updates = ['updated_at = ?'];
+        $binds   = [$now];
+
+        if ($globalGrade !== null) {
+            if ($globalMode === 'competency') {
+                $updates[] = 'global_competency_level = ?';
+                $binds[]   = $globalGrade !== '' ? $globalGrade : null;
+            } else {
+                $updates[] = 'global_grade = ?';
+                $binds[]   = $globalGrade !== '' ? (float)$globalGrade : null;
+            }
+        }
+        if ($globalComment !== null) {
+            $updates[] = 'global_comment = ?';
+            $binds[]   = $globalComment !== '' ? $globalComment : null;
+        }
+
+        $binds[] = $correctionId;
+        $db->execute(
+            'UPDATE corrections SET ' . implode(', ', $updates) . ' WHERE id = ?',
+            $binds
+        );
+
+        echo json_encode(['ok' => true]);
     }
 
     // -----------------------------------------------------------------------

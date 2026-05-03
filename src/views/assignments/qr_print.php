@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
@@ -63,7 +63,7 @@ body { font-family: system-ui, sans-serif; background: #fff; color: #000; }
     cursor: pointer; font-size: .875rem; background: #fff;
     text-decoration: none; color: #000;
 }
-.btn-primary { background: #6366f1; color: #fff; border-color: #6366f1; }
+.btn-primary { background: #82ab5b; color: #2b3d2c; border-color: #82ab5b; }
 
 @media print {
     .print-header { display: none; }

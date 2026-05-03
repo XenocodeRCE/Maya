@@ -119,10 +119,11 @@ class DashboardService
     public function gradeDistribution(string $assignmentId, string $teacherId): array
     {
         $rows = $this->db->fetchAll(
-            'SELECT c.global_grade, c.global_max_points,
+            'SELECT c.global_grade, a.global_max_points,
                     s.display_name AS student_name
              FROM corrections c
              INNER JOIN students s ON s.id = c.student_id
+             INNER JOIN assignments a ON a.id = c.assignment_id
              WHERE c.assignment_id = ? AND c.teacher_id = ?
                AND c.status = "published" AND c.global_grade IS NOT NULL
              ORDER BY CAST(c.global_grade AS REAL) ASC',
@@ -134,18 +135,21 @@ class DashboardService
 
     /**
      * Per-criterion class averages for a given assignment.
+     * Includes both numeric grades and competency-level criteria.
      */
     public function criteriaClassAverages(string $assignmentId, string $teacherId): array
     {
         return $this->db->fetchAll(
             'SELECT cr.id, cr.name, cr.color, cr.max_points,
                     ROUND(AVG(CAST(cg.grade AS REAL)), 2) AS avg_grade,
-                    COUNT(cg.grade) AS count
+                    COUNT(CASE WHEN cg.grade IS NOT NULL THEN 1 END)             AS grade_count,
+                    COUNT(CASE WHEN cg.competency_level IS NOT NULL THEN 1 END)  AS comp_count
              FROM criterion_grades cg
              INNER JOIN criteria cr ON cr.id = cg.criterion_id
              INNER JOIN corrections c ON c.id = cg.correction_id
              WHERE c.assignment_id = ? AND c.teacher_id = ?
-               AND c.status = "published" AND cg.grade IS NOT NULL
+               AND c.status = "published"
+               AND (cg.grade IS NOT NULL OR cg.competency_level IS NOT NULL)
              GROUP BY cr.id
              ORDER BY cr.sort_order',
             [$assignmentId, $teacherId]

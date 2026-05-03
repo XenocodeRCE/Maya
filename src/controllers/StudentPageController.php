@@ -93,6 +93,16 @@ class StudentPageController
         $flash = $_SESSION['flash'] ?? null;
         unset($_SESSION['flash']);
 
+        // Attached remediation folios (titles + ids only)
+        $attachedFolios = $db->fetchAll(
+            'SELECT f.id, f.code, f.title
+             FROM folios f
+             INNER JOIN correction_folios cf ON cf.folio_id = f.id
+             WHERE cf.correction_id = ?
+             ORDER BY f.sort_order ASC, f.code ASC',
+            [$correction['id']]
+        );
+
         $pageTitle = 'Correction de ' . htmlspecialchars($correction['student_name']);
         $bodyClass = 'student-page';
         require __DIR__ . '/../views/student/show.php';
@@ -120,11 +130,23 @@ class StudentPageController
         $comment = trim($_POST['comment'] ?? '');
         if ($comment !== '') {
             $now = date('Y-m-d\TH:i:s\Z');
+            // Accumulate messages as JSON array (backward-compat: legacy plain text wrapped)
+            $existing = $correction['student_comment'] ?? null;
+            $messages = [];
+            if ($existing !== null) {
+                $decoded = json_decode($existing, true);
+                if (is_array($decoded)) {
+                    $messages = $decoded;
+                } else {
+                    $messages[] = ['msg' => $existing, 'at' => $correction['student_commented_at'] ?? $now];
+                }
+            }
+            $messages[] = ['msg' => substr($comment, 0, 2000), 'at' => $now];
             $db->execute(
                 'UPDATE corrections
                  SET student_comment = ?, student_commented_at = ?, teacher_read_comment = 0, updated_at = ?
                  WHERE id = ?',
-                [substr($comment, 0, 2000), $now, $now, $correction['id']]
+                [json_encode($messages, JSON_UNESCAPED_UNICODE), $now, $now, $correction['id']]
             );
         }
 

@@ -112,7 +112,7 @@ $postCriteriaMode = $_POST['criteria_evaluation_mode'] ?? 'none';
                     <textarea id="description" name="description" rows="2" maxlength="1000"
                               placeholder="Consignes, objectifs…"><?= htmlspecialchars($_POST['description'] ?? '') ?></textarea>
                 </div>
-                <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem">
+                <div class="form-row">
                     <div class="form-group" style="margin:0">
                         <label>Classes <span class="optional">(facultatif)</span></label>
                         <?php if (empty($groups)): ?>
@@ -176,7 +176,7 @@ $postCriteriaMode = $_POST['criteria_evaluation_mode'] ?? 'none';
                     <?php endforeach; ?>
                 </div>
 
-                <div id="global-numerical-opts" style="margin-top:1.25rem;display:<?= $postGlobalMode === 'numerical' ? 'grid' : 'none' ?>;grid-template-columns:1fr 1fr;gap:1rem">
+                <div id="global-numerical-opts" class="form-row" style="margin-top:1.25rem;display:<?= $postGlobalMode === 'numerical' ? 'grid' : 'none' ?>;gap:1rem">
                     <div class="form-group" style="margin:0">
                         <label>Barème (ex. : 20)</label>
                         <input type="number" name="global_max_points" min="1" max="200"

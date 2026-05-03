@@ -108,23 +108,37 @@ class AIService
     /**
      * Generate a report card appreciation from multiple correction syntheses.
      *
-     * @param  string[] $syntheses  Array of AI synthesis texts for one student
-     * @param  string   $studentName
-     * @param  string   $period     'Trimestre 1' | 'Semestre 2' etc.
+     * @param  string[]     $syntheses    Array of AI synthesis texts for one student
+     * @param  string       $studentName
+     * @param  string       $period       'Trimestre 1' | 'Semestre 2' etc.
+     * @param  string|null  $customPrompt Optional teacher-defined prompt template.
+     *                                    May contain {student}, {period}, {syntheses} placeholders.
      */
-    public function generateReportCard(array $syntheses, string $studentName, string $period): string
+    public const DEFAULT_BULLETIN_PROMPT =
+        "Tu es un enseignant qui rédige une appréciation de bulletin scolaire.\n" .
+        "Voici les synthèses d'évaluation de l'élève {student} sur la période {period} :\n\n" .
+        "{syntheses}\n\n" .
+        "Rédige une appréciation concise (3-5 phrases) pour le bulletin scolaire de cet élève.\n" .
+        "L'appréciation doit être bienveillante, précise, et mentionner les points forts et les axes de progrès.\n" .
+        "Ne commence pas par le nom de l'élève. Réponds directement avec l'appréciation, sans introduction ni explication.";
+
+    public function generateReportCard(array $syntheses, string $studentName, string $period, ?string $customPrompt = null): string
     {
         $synthesesText = implode("\n\n---\n\n", $syntheses);
-        $prompt = <<<PROMPT
-Tu es un enseignant qui rédige une appréciation de bulletin scolaire.
-Voici les synthèses d'évaluation de l'élève {$studentName} sur la période {$period} :
 
-{$synthesesText}
-
-Rédige une appréciation concise (3-5 phrases) pour le bulletin scolaire de cet élève.
-L'appréciation doit être bienveillante, précise, et mentionner les points forts et les axes de progrès.
-Ne commence pas par le nom de l'élève. Réponds directement avec l'appréciation, sans introduction ni explication.
-PROMPT;
+        if ($customPrompt !== null && $customPrompt !== '') {
+            $prompt = str_replace(
+                ['{student}', '{period}', '{syntheses}'],
+                [$studentName, $period, $synthesesText],
+                $customPrompt
+            );
+        } else {
+            $prompt = str_replace(
+                ['{student}', '{period}', '{syntheses}'],
+                [$studentName, $period, $synthesesText],
+                self::DEFAULT_BULLETIN_PROMPT
+            );
+        }
 
         return trim($this->llmComplete($prompt));
     }
