@@ -14,6 +14,12 @@ Application web pour enseignants permettant de gérer des **évaluations orales 
 - **IA configurable** — transcription via OpenAI Whisper (API ou local avec `faster-whisper`) et analyse LLM via Mistral, OpenAI ou Ollama.
 
 ---
+## Images
+![](https://i.imgur.com/430nfit.png)
+![](https://i.imgur.com/CiWCK40.png)
+![](https://i.imgur.com/lbv5ibu.png)
+![](https://i.imgur.com/aSeJXMV.png)
+---
 
 ## Maya vs Logbook
 
